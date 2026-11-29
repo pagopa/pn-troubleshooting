@@ -64,15 +64,17 @@ async function main() {
         type: "string", short: "t", default: undefined
       },
       dimensionRequest: {
-        type: "string", short: "t", default: '10'
+        type: "string", default: '10'
       },
     },
   });  
 
   _checkingParameters(args, values)
   const dimension = Number(dimensionRequest)
-  if(dimension > 100) {
-    console.log("Max dimension request is 100")
+  if(!/^\d+$/.test(dimensionRequest) || !Number.isInteger(dimension) || dimension < 1 || dimension > 100) {
+    console.error("--dimensionRequest must be an integer from 1 to 100");
+    process.exitCode = 1;
+    return;
   }
   const fileRows = fs.readFileSync(fileName, { encoding: 'utf8', flag: 'r' }).split('\n').filter(x=>x!='')
   const blocks = spliceArray(fileRows, dimension)

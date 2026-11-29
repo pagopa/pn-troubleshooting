@@ -12,11 +12,11 @@ Script per l'eliminazione massiva di elementi dalle tabelle su DynamoDB
 
 ## Descrizione
 
-Lo script analizza un file in ingresso contenente le righe da cancellare, come ad esempio un dump con l'unmrshal prelevato dallo script [clear-paper-errors](https://github.com/pagopa/pn-troubleshooting/tree/main/clear-paper-errors) oppure da [dump_dynamodb](https://github.com/pagopa/pn-troubleshooting/tree/main/dump_dynamodb) e, dopo aver ricavato sort key e partition key della tabella dove eseguire l'eliminazione, inizia a costruirsi delgi array conteneti ognuno 25 coppie esclusivamente di sort key e partition key, ignorando tutte le altri valori eventualmente presenti.
+Lo script legge un oggetto JSON semplice per riga, ad esempio un export di [dump_dynamodb](../dump_dynamodb/README.md) con `--json`. Legge lo schema della tabella e costruisce blocchi di massimo 25 chiavi, usando la partition key e la sort key solo se prevista. Gli altri attributi sono ignorati; una chiave obbligatoria mancante blocca l'elaborazione prima del primo batch.
 
 Una volta creati tutti i blocchi di righe, viene eseguita l'eliminazione a batch.
 
-In caso di problemi di elaborazione, le righe non eliminate vengono salvate in un file di output.
+Le richieste che DynamoDB restituisce come `UnprocessedItems` vengono accodate in un file di output. Le eccezioni dell'intero batch sono invece segnalate a console.
 
 ## Prerequisiti
 
@@ -34,6 +34,8 @@ npm install
 ## Utilizzo
 
 ### Configurazione AWS SSO
+
+> **Cancellazione effettiva, senza dry-run.** Verificare account, ambiente, tabella e chiavi prima di eseguire il comando.
 
 Eseguire lo script
 ```bash
@@ -62,7 +64,7 @@ Dove:
 
 Lo script genera un file in caso di impossibilità all'eliminazionenella cartella results/:
 
-- `item_not_deleted.json`: contiene le righe che non sono state eliminate
+- `item_not_deleted.json`: JSON Lines, un oggetto `UnprocessedItems` per batch in cui il servizio segnala richieste non elaborate. Non è un dump degli elementi originali né un file da passare direttamente come input. Le esecuzioni successive accodano le righe. Un batch con elementi non elaborati o un errore di cancellazione produce uno stato di uscita non zero.
 
 ### Esempi
 

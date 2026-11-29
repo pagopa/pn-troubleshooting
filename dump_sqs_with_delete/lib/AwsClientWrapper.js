@@ -75,17 +75,11 @@ class AwsClientsWrapper {
   }
 
   async deleteSingleMessage(queueUrl, message) {
-    try {
-      let input = {
-        QueueUrl: queueUrl,
-        ReceiptHandle: message.ReceiptHandle,
-      };
-      const command = new DeleteMessageCommand(input);
-      return await this._sqsClient.send(command);
-    }
-    catch (error) {
-      console.error(`Errore nella deleteMessage, con messaggio: ${message}`)
-    }
+    const command = new DeleteMessageCommand({
+      QueueUrl: queueUrl,
+      ReceiptHandle: message.ReceiptHandle,
+    });
+    return await this._sqsClient.send(command);
   }
 
   async deleteInBatch(queueUrl, messages, retries = 2) {
@@ -111,7 +105,7 @@ class AwsClientsWrapper {
         if (retries > 0) {
           console.log(`Retry for failed messages...`);
           await delay(3000); //aspetto 3 secondi
-          await this._deleteMessages(queueUrl, failedMessages, retries - 1);
+          await this.deleteInBatch(queueUrl, failedMessages, retries - 1);
         } else {
           console.error(`The following messages were not deleted after N attempts: ${JSON.stringify(failedMessages)}`);
           throw new Error('Some messages were not deleted after N attempts');

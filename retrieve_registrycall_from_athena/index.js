@@ -40,8 +40,10 @@ async function main() {
 
     function _checkingParameters(args, parsedArgs) {
 
-        const usage = "Usage: node index.js [--region <region>]" +
-            " --env <env> --days <number> --fileName <csv file> [--startActionId <actionId value>]\n";
+        const usage = "Usage: node index.js [--env <env> --accountType <type>]" +
+            " --action exec --okIunFile <file> [--startIun <iun>]\n" +
+            "       node index.js [--env <env> --accountType <type>]" +
+            " --action retrieve --okIunFile <existing-file> --reqIdFile <file> [--startReqId <id>]\n";
 
         // Verifica dei valori degli argomenti passati allo script
         function isOkValue(argName, value, ok_values) {
@@ -60,6 +62,12 @@ async function main() {
                 process.exit(1)
             }
         });
+        const { action, okIunFile, reqIdFile } = parsedArgs.values;
+        if (!["exec", "retrieve"].includes(action) || !okIunFile ||
+            (action === "retrieve" && !reqIdFile)) {
+            console.error(usage);
+            process.exit(1);
+        }
     };
 
     function mkdirResultsFolder(folder) {

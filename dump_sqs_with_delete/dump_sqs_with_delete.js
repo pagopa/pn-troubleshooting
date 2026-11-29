@@ -4,21 +4,8 @@ const { parseArgs } = require('util');
 const path = require('path');
 
 async function appendMessagesToFile(messages, filePath) {
-  try {
-    for (const msg of messages) {
-      const line = JSON.stringify(msg);
-      // fs.appendFileSync(filePath, line + '\n');
-      fs.appendFile(filePath, line + '\n', (err) => {
-        if (err) {
-          console.error('Errore durante la scrittura dei messaggi nel file:', err);
-          throw err;
-        }
-      });
-    }
-  } catch (error) {
-    console.error('Errore durante la scrittura dei messaggi nel file:', error);
-    throw error;
-  }
+  const lines = messages.map(message => JSON.stringify(message)).join('\n');
+  await fs.promises.appendFile(filePath, lines + '\n');
 }
 
 
@@ -72,7 +59,7 @@ async function dumpSQSWithDelete() {
   });
   
   function _checkingParameters(args, values){
-    const usage = "Usage: node dump_sqs.js --awsProfile <aws-profile> [--region <region>] --queueName <queue-name> --visibilityTimeout <visibility-timeout> [--limit <limit-value> [--deleteMode <delete-mode>]"
+    const usage = "Usage: node dump_sqs_with_delete.js --awsProfile <aws-profile> --queueName <queue-name> [--region <region>] [--visibilityTimeout <seconds>] [--limit <threshold>] [--deleteMode <batch|single>]"
     //CHECKING PARAMETER
     args.forEach(el => {
       if(el.mandatory && !values.values[el.name]){
@@ -106,6 +93,10 @@ async function dumpSQSWithDelete() {
   
   _checkingParameters(args, values)
   validateDeleteMode(deleteMode);
+  const timeout = Number(visibilityTimeout);
+  if (!/^\d+$/.test(visibilityTimeout) || !Number.isInteger(timeout) || timeout > 43200) {
+    throw new Error("--visibilityTimeout must be an integer from 0 to 43200 seconds");
+  }
   
   console.log("Using DLQ Name: " + queueName)
   console.log("Using Format: " + format)
@@ -123,7 +114,7 @@ async function dumpSQSWithDelete() {
     let hasNext = true;
     while (hasNext) {
       const startTimeReceived = Date.now();
-      const response = await awsClient._receiveMessages(queueUrl, maxNumberOfMessages, visibilityTimeout);
+      const response = await awsClient._receiveMessages(queueUrl, maxNumberOfMessages, timeout);
       const endTimeReceived = Date.now();
       const timeTakenReceived = endTimeReceived - startTimeReceived;
       console.log(`tempo impiegato RECEIVED ${timeTakenReceived} ms`);
@@ -153,7 +144,8 @@ async function dumpSQSWithDelete() {
     }
     
   } catch (error) {
-    console.error('Errore durante la ricezione dei messaggi dalla coda:', error);
+    console.error('Errore durante il dump o la cancellazione dei messaggi:', error);
+    process.exitCode = 1;
   } finally {
     const endTime = Date.now();
     const timeTaken = endTime - startTime;

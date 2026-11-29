@@ -18,7 +18,7 @@ node dump_sqs_with_delete.js --awsProfile <profilo> --queueName <coda> \
 ```
 
 - `--awsProfile` e `--queueName` sono obbligatori; la regione di default è `eu-south-1`.
-- `--visibilityTimeout` è espresso in secondi, default `60`.
+- `--visibilityTimeout` è un intero da `0` a `43200` secondi, default `60`.
 - `--deleteMode` è `batch` per default. `single` usa la cancellazione singola solo per una ricezione con un solo messaggio; altrimenti usa comunque il batch.
 - `--limit` viene valutato dopo la cancellazione del batch e può essere superato. `--format` è accettato, ma non trasforma l'output.
 
@@ -28,4 +28,4 @@ Non richiede file di input. Accoda un oggetto messaggio per riga a `result/dump_
 
 ## Effetti e limiti
 
-La scrittura usa callback asincrone che il codice non attende prima di chiamare SQS. **Il file non è un backup garantito**: non usare questo comando se è indispensabile confermare la persistenza prima di ogni cancellazione. Controllare separatamente il dump, gli errori riportati e il risultato sulla coda; il numero stampato dallo script conta i messaggi ricevuti, non quelli effettivamente cancellati.
+Lo script attende che la scrittura locale del batch riesca prima di inviare la richiesta di cancellazione. Non è una transazione tra file e SQS: un errore può lasciare un dump parziale o messaggi già esportati ma non cancellati. Controllare separatamente il dump, gli errori e il risultato sulla coda; il numero stampato conta i messaggi ricevuti, non quelli cancellati.

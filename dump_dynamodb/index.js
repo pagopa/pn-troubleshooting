@@ -4,7 +4,7 @@ const fs = require('fs');
 const { unmarshall } = require("@aws-sdk/util-dynamodb")
 
 function _checkingParameters(args, values){
-  const usage = "Usage: node index.js --awsProfile <aws-profile> --tableName <table-name> --filter <filter>"
+  const usage = "Usage: node index.js --awsProfile <aws-profile> --tableName <table-name> [--json]"
   //CHECKING PARAMETER
   args.forEach(el => {
     if(el.mandatory && !values.values[el.name]){
@@ -80,6 +80,9 @@ async function main() {
   });  
 
   _checkingParameters(args, values)
+  if (filter !== undefined) {
+    console.warn("--filter is not applied; the entire table will be scanned");
+  }
   const awsClient = new AwsClientsWrapper( awsProfile );
   let first = true;
   var results = []

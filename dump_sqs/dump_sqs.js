@@ -3,7 +3,7 @@ const fs = require('fs');
 const { parseArgs } = require('util');
 const path = require('path');
 
-async function _writeInFile(result) {
+async function _writeInFile(result, queueName) {
   fs.mkdirSync(path.join(__dirname, 'result'), { recursive: true });
   const dateIsoString = new Date().toISOString().replace(/:/g, '-').replace(/\./g, '-');
   const resultPath = path.join(__dirname, 'result/dump' +'_'+queueName+'_'+dateIsoString+'.json');
@@ -59,7 +59,7 @@ async function dumpSQS() {
   });
   
   function _checkingParameters(args, values){
-    const usage = "Usage: node dump_sqs.js --awsProfile <aws-profile> [--region <region>] --queueName <queue-name> --visibilityTimeout <visibility-timeout> [--format <output-format> --limit <limit-value> --remove]"
+    const usage = "Usage: node dump_sqs.js --awsProfile <aws-profile> --queueName <queue-name> [--region <region>] [--visibilityTimeout <seconds>] [--format <raw|ss>] [--limit <threshold>] [--remove]"
     //CHECKING PARAMETER
     args.forEach(el => {
       if(el.mandatory && !values.values[el.name]){
@@ -88,7 +88,16 @@ async function dumpSQS() {
   console.log("Using DLQ Name: " + queueName)
   console.log("Using Format: " + format)
 
-  visibilityTimeout = parseInt(visibilityTimeout)
+  const timeout = Number(visibilityTimeout);
+  if (!/^\d+$/.test(visibilityTimeout) || !Number.isInteger(timeout) || timeout > 43200) {
+    throw new Error("--visibilityTimeout must be an integer from 0 to 43200 seconds");
+  }
+  if (format !== 'raw' && format !== 'ss') {
+    throw new Error("--format must be raw or ss");
+  }
+  if (remove && format !== 'raw') {
+    throw new Error("--remove requires --format raw");
+  }
   
   var elementsElaborated = []
 
@@ -100,7 +109,7 @@ async function dumpSQS() {
 
     let i = 0;
     while (hasNext) {
-      const response = await awsClient._receiveMessages(queueUrl, maxNumberOfMessages, visibilityTimeout);
+      const response = await awsClient._receiveMessages(queueUrl, maxNumberOfMessages, timeout);
       const messages = response.Messages;
       if (messages && messages.length > 0) {
         i = messages.length + i
@@ -140,7 +149,7 @@ async function dumpSQS() {
       extraction = elementsElaborated
     }
     console.log("NUMBER OF MESSAGE: " + extraction.length)
-    await _writeInFile(extraction)
+    await _writeInFile(extraction, queueName)
 
     if (remove) {
       extraction.forEach(async (e) => {

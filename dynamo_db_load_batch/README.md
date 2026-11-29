@@ -1,43 +1,30 @@
-# dynamo_db_load_batch
-
-Script di inserimento batch in dynamo db da file
-## Tabella dei Contenuti
-
-- [Descrizione](#descrizione)
-- [Installazione](#installazione)
-- [Utilizzo](#utilizzo)
+# Caricare elementi DynamoDB tipizzati in batch
 
 ## Descrizione
 
-Lo Script, dato in input un file correttamente configurato con elementi marshalled di dynamo, effettua l'inserimento a gruppi di n elementi nella relativa dynamoDB.
+Legge un file JSON Lines già tipizzato DynamoDB e invia gli elementi alla tabella con `BatchWriteItem`.
 
 ## Installazione
 
-```bash
-npm install
-```
+Dalla cartella dello script eseguire `npm install`. Serve un profilo AWS autorizzato a scrivere sulla tabella.
 
 ## Utilizzo
-### Step preliminare
+
+> **Lo script scrive davvero e non ha un dry-run.** Per una chiave primaria già presente sostituisce l'intero elemento, non solo i campi del file. Verificare profilo, tabella e dati prima di avviarlo.
 
 ```bash
-aws sso login --profile <profile>
+node index.js --profile sso_pn-core-dev --tableName DemoTable \
+  --fileName demo-tipizzato.jsonl --batchDimension 25
 ```
 
-### Esecuzione
-```bash
-node Usage: index.js --profile <profile> --tableName <tableName> --fileName <fileName> [--batchDimension <batchDimension] 
-```
-Dove:
-- `<profile>` è il profilo dell'account AWS;
-- `<tableName>` é la tabella in cui vengono inseriti i dati
-- `<fileName>` è il path del file che contiene i dati.
-- `<batchDimension>` è la dimensione del batch che si vuole sottomettere (default:25)
+`--profile`, `--tableName` e `--fileName` sono obbligatori. La regione è `eu-south-1`. `--batchDimension` assume `25` come default; usare un intero da 1 a 25. Lo script non verifica l'intervallo.
 
-Example of file:
-{"idx1":{"S":"value1"},"idx2":{"S":"value2"},"idx2":{"S":"value3"}}
-{"idx1":{"S":"value1"},"idx2":{"S":"value2"},"idx2":{"S":"value3"}}
-.
-.
-.
-{"idx1":{"S":"value1"},"idx2":{"S":"value2"},"idx2":{"S":"value3"}}
+## Input e output
+
+Una riga per elemento, con tutti gli attributi della chiave primaria e tipi DynamoDB; ad esempio `{"pk":{"S":"DEMO#1"},"count":{"N":"3"}}`. Non usare righe vuote intermedie né un array JSON. Il formato predefinito di [dump_dynamodb](../dump_dynamodb/README.md) è compatibile.
+
+Stampa l'avanzamento a console; non produce un file di esito.
+
+## Effetti e limiti
+
+Batch precedenti possono essere già applicati se un batch successivo fallisce. Lo script non controlla né ritenta `UnprocessedItems`. Il messaggio di completamento non conferma che tutti gli elementi siano stati scritti.

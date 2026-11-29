@@ -1,41 +1,26 @@
-# Retrieve fromd dynamo by pk
-
-Script che recupera le info tramite query da una tabella dynamo
-
-## Tabella dei Contenuti
-
-- [Descrizione](#descrizione)
-- [Installazione](#installazione)
-- [Utilizzo](#utilizzo)
+# Cercare elementi DynamoDB per chiave di partizione
 
 ## Descrizione
 
-Script che recupera le info tramite query da una tabella dynamo
+Esegue una query per ogni chiave nel file di input. Non esegue una scansione della tabella.
 
 ## Installazione
 
-```bash
-npm install
-```
+Dalla cartella dello script eseguire `npm install`. Serve un profilo autorizzato a leggere la tabella; `pn-common` ricava il profilo da `--account` e `--envName` (ad esempio `sso_pn-core-dev` per `core` e `dev`).
 
 ## Utilizzo
-### Step preliminare
 
 ```bash
-aws sso login --profile sso_pn-core-<env>
+node index.js --envName dev --account core --fileName chiavi.txt \
+  --tableName DemoTable --keyName pk
 ```
 
-### Esecuzione
-```bash
-node index.js --envName <env-name> --account <account> --fileName <file-name> --tableName <table-name> --keyName <key-name> [--prefix <prefix> --suffix <suffix> --outputFormat <'json' | 'marshall'>]
+Le opzioni nell'esempio sono obbligatorie. `--prefix` e `--suffix` aggiungono testo a ogni chiave. `--outputFormat` vale `json` per default; `marshall` mantiene i tipi nativi di DynamoDB. Ogni altro valore produce JSON semplice.
 
-```
-Dove:
-- `<env-name>` l'environment sul quale si intende avviare lo script
-- `<account>` l'account di intervento
-- `<file-name>` file contenente la lista di pk
-- `<table-name>` nome della tabella sul quale ricercare
-- `<key-name>` nome della pk della tabella dynamo
-- `<prefix>` prefisso da inserire al valore della pk da ricercare
-- `<suffix>` suffisso da inserire al valore della pk da ricercare
-- `<outputFormat>` Permette di scegliere se ottenere un output in formato nativo di DynamoDB (tipizzato) o JSON. Qualsiasi valore diverso da 'marshall' o 'json' verrà ignorato in favore del valore di default. Default: JSON.
+## Input e output
+
+File di testo con una chiave per riga; spazi ai bordi e righe vuote vengono ignorati. Se trova risultati, scrive un elemento per riga (JSON Lines) in `result/<ambiente>-<timestamp>/<tabella>`, senza estensione aggiunta. Le chiavi senza risultati vengono segnalate a console.
+
+## Effetti e limiti
+
+Non modifica la tabella, ma scrive i dati estratti in locale. Accetta solo chiavi di partizione di tipo stringa; non filtra per chiave di ordinamento e non pagina i risultati. Una query può quindi restituire solo una parte degli elementi associati alla chiave.

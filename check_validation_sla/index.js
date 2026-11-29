@@ -32,7 +32,7 @@ function createKeys(keySchema, iun, type){
 }
 
 function _checkingParameters(args, values){
-  const usage = "Usage: node index.js --envName <env-name> --fileName <file-name> --days <days> [--dryrun]"
+  const usage = "Usage: node index.js [--envName <env-name>] [--fileName <checkpoint-file>]"
   //CHECKING PARAMETER
   args.forEach(el => {
     if(el.mandatory && !values.values[el.name]){

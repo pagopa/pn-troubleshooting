@@ -1,7 +1,7 @@
 //-------------------------------------------------
 
 const { AwsClientsWrapper } = require('pn-common');
-const { readFileSync, mkdirSync, existsSync } = require('fs');
+const { readFileSync, mkdirSync, existsSync, appendFileSync } = require('fs');
 const { dirname } = require('path');
 const { inspect, parseArgs } = require('util');
 const { marshall } = require('@aws-sdk/util-dynamodb');
@@ -46,7 +46,7 @@ Example:
         process.exit(0);
     }
 
-    if (!args.values.envName || !args.values.inputFile) {
+    if (!args.values.envName || !args.values.tableName?.trim() || !args.values.inputFile) {
         console.error('Error: Missing required parameters');
         console.log(usage);
         process.exit(1);
@@ -119,10 +119,13 @@ function itemGrouper(itemsToDelete, keys) {
     while (itemsToDelete.length > 0) {
         let singleBlockOfItems = [];
         itemsToDelete.slice(0, 25).forEach(row => {
-            let key = {
-                [keys.PK]: row[keys.PK],
-                [keys.SK]: row[keys.SK]
-            };
+            const keyNames = keys.SK ? [keys.PK, keys.SK] : [keys.PK];
+            const key = Object.fromEntries(keyNames.map(name => {
+                if (row?.[name] == null) {
+                    throw new Error(`Input row ${rows + 1} is missing the key ${name}`);
+                }
+                return [name, row[name]];
+            }));
             singleBlockOfItems.push({
                 DeleteRequest: {
                     Key: marshall(key)
@@ -150,8 +153,7 @@ function appendJsonToFile(outputFile, rnd) {
         mkdirSync(dir, { recursive: true });
     }
     // Append JSON string with newline
-    appendFileSync(outputFile, JSON.stringify(rnd, null, 2) + '\n', (err));
-    return (err);
+    appendFileSync(outputFile, JSON.stringify(rnd) + '\n');
 }
 
 async function main() {
@@ -178,17 +180,21 @@ async function main() {
     let run = 0;
     let linesDeleted = 0;
     let result = [];
-    for (block of allBlocksOfItems) {
+    const outputFile = 'results/item_not_deleted.json';
+    for (const block of allBlocksOfItems) {
         try {
-            result = await clientDB._batchWriteItem(tableName, allBlocksOfItems[run]);
+            result = await clientDB._batchWriteItem(tableName, block);
             if (result.UnprocessedItems && Object.keys(result.UnprocessedItems).length > 0) {
+                process.exitCode = 1;
+                linesDeleted += block.length - (result.UnprocessedItems[tableName]?.length ?? 0);
                 try {
-                    appendJsonToFile('results/item_not_deleted.json', result.UnprocessedItems);
+                    appendJsonToFile(outputFile, result.UnprocessedItems);
                     console.log('\n');
                     console.log('\nUndeleted items in block ' + run + ' saved successfully in ' + outputFile);
                 } catch (err) {
                     console.log('\n');
                     console.error('\nError creating JSON file:', err);
+                    break;
                 }
             } else {
                 console.log('\n');
@@ -196,6 +202,7 @@ async function main() {
                 linesDeleted = linesDeleted + allBlocksOfItems[run].length;
             }
         } catch (err) {
+            process.exitCode = 1;
             console.log('\n');
             console.error('\nError while deleting ' + allBlocksOfItems[run].length + ' elements in the block ' + run, JSON.stringify(err, null, 2));
         }

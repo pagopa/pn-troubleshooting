@@ -1,35 +1,27 @@
-# Scan on DynamoDB table
-
-Script di Scan di una tabella DynamoDB.
-
-## Tabella dei Contenuti
-
-- [Descrizione](#descrizione)
-- [Installazione](#installazione)
-- [Utilizzo](#utilizzo)
+# Scansionare una tabella DynamoDB ed esportarla come array
 
 ## Descrizione
 
-Lo Script, data in input il nome di tabella DynamoDB e dopo aver configurato i parametri all'interno del codice effettua una scan che restituisce i risultati in base alle condizioni inserite.
+`scan_dynamo.js` legge tutte le pagine di una tabella e salva gli elementi in un unico array JSON tipizzato DynamoDB.
 
 ## Installazione
 
-```bash
-npm install
-```
+Dalla cartella dello script eseguire `npm install`. Serve un profilo AWS autorizzato a eseguire la scansione.
 
 ## Utilizzo
 
 ```bash
-node scan_dynamo.js --awsProfile <aws-profile> --tableName <dynamodb-table>
+node scan_dynamo.js --awsProfile sso_pn-core-dev --tableName DemoTable
 ```
-Dove:
-- `<aws-profile>` è il profilo dell'account AWS dell'ambiente di riferimento.
-- `<dynamodb-table>` é la tabella sulla quale si intende effettuare una scan.
 
-## Output
-Lo script genera un file in formato JSON `{table_name}_{yyyy-MM-dd'T'HH:mm:ss. SSSXXX}.json` con il risultato ottenuto dalla Scan eseguita.
+Entrambe le opzioni sono obbligatorie. La regione è `eu-south-1`, impostata nel codice. Non c'è un'opzione CLI per filtrare la scansione.
 
+## Input e output
 
-## Esempio di filtro per codice di errore
-`for i in $(jq -r '.[] | select(.error.S=="Cap is mandatory")' pn-PaperRequestError_2023-09-04T09:45:44.939Z.json | jq -r '.requestId.S'); do echo $i;done`
+Non richiede file di input. Scrive `<tabella>_<timestamp-ISO>.json` nella directory corrente. Ogni elemento conserva i tipi DynamoDB, ad esempio `{"pk":{"S":"DEMO#1"}}`.
+
+Per ottenere JSON Lines tipizzato a partire dall'array: `jq -c '.[]' dump.json`. Se serve direttamente un file JSON Lines, vedere [dump_dynamodb](../dump_dynamodb/README.md).
+
+## Effetti e limiti
+
+Legge l'intera tabella senza modificarla. Il limite di 100 riguarda la singola chiamata, non il totale. Tutti gli elementi restano in memoria prima della scrittura: valutare dimensione della tabella e capacità di lettura.

@@ -7,7 +7,7 @@ async function decodeUIDs(uids){
         return response.data;
     }
     catch {
-        throw new Error('Invalid request', url);
+        throw new Error('Data Vault request failed');
     }
 }
 
