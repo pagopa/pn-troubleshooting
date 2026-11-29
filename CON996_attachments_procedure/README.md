@@ -1,95 +1,31 @@
-## Step 0
+# CON996: correzione degli allegati e ripresa del flusso cartaceo
 
-### Input
-txt/csv file contenente `<requestId>`, con suffisso PCRETRY_n, ad es. `PREPARE_ANALOG_DOMICILE.IUN_<iun>.RECINDEX_0.ATTEMPT_0.PCRETRY_1`
+## Descrizione
 
-### Esecuzione
-Esecuzione script `retrieve_attachments_from_requestid`:
+Procedura a più passi: identifica gli allegati di una richiesta cartacea, prepara PDF corretti, li carica in SafeStorage, aggiorna i riferimenti in `pn-PaperRequestDelivery` e gestisce il redrive e l'eventuale ripristino.
 
-`node index.js --envName <envName> --fileName <fileName>`
+> La procedura può caricare file, aggiornare DynamoDB e ripubblicare eventi. Non esiste un dry-run per l'intero flusso. Conservare separatamente input, report e backup prima degli interventi.
 
-## Step 1
+## Installazione
 
-### Input:
-Output step 0, ad es. 
-```
-{"iun":"<iun>","requestId":"PREPARE_ANALOG_DOMICILE.IUN_<iun>>.RECINDEX_0.ATTEMPT_0","sentAt":null,"attachments":["PN_NOTIFICATION_ATTACHMENTS-1.pdf","PN_NOTIFICATION_ATTACHMENTS-2.pdf"]}
-```
+Seguire i prerequisiti dei singoli step, inclusi profilo e account corretti, dipendenze PDF e connettività verso SafeStorage. Eseguire ogni comando dalla cartella dell'entry point indicato.
 
-### Esecuzione
-Esecuzione `1_pdf-fixer`:
+## Utilizzo
 
-`node index.js <input-file> <aws-account-id> <env>`
+| Passo | Input | Azione e output da conservare |
+| --- | --- | --- |
+| 0. Identificare gli allegati | Elenco dei `requestId` coinvolti, con suffisso `.PCRETRY_n` dove richiesto | [retrieve_attachments_from_requestid](../retrieve_attachments_from_requestid/README.md) produce record con richiesta, IUN e allegati. Conservare il file per il passo 3. |
+| 1. Preparare i PDF | Output del passo 0 e parametri di conversione | [1_pdf-fixer](./1_pdf-fixer/README.md) produce PDF e `report.json`; consultare [1bis_pdf-fixer](./1bis_pdf-fixer/README.md) per la variante documentata. |
+| 2. Caricare i PDF | Report del passo 1 e file di cache (`{}` per la prima esecuzione) | [2_safestorage_uploader](./2_safestorage_uploader/README.md) richiede connettività verso l'ALB CONFINFO. Conservare il suo `report.json`, distinto dal report precedente. |
+| 3. Acquisire il backup | Output del passo 0 | [3_backup_paper_request_delivery](./3_backup_paper_request_delivery/README.md) esporta i dati originali. Verificare che siano presenti tutte le richieste interessate. |
+| 4. Aggiornare i riferimenti | File JSON Lines degli atti per `requestId` e report del passo 2 | [4_updatePaperRequestDelivery](./4_updatePaperRequestDelivery/README.md) associa i vecchi `fileKey` ai nuovi metadati e produce `output.json` con i riferimenti precedenti, indicizzati per nuova chiave. |
+| 5. Riprendere il flusso | Elenco di `requestId` con il `.PCRETRY_n` atteso per il redrive | Seguire [redrive_paper_event](../redrive_paper_event/README.md), verificando la variante massiva, il set di ID e i profili CORE/CONFINFO prima di ripubblicare. |
+| 6. Ripristinare i riferimenti, se previsto dal runbook | File degli atti e copia di `output.json` prodotto al passo 4 | Riutilizzare [4_updatePaperRequestDelivery](./4_updatePaperRequestDelivery/README.md), prima con `--dryrun`. Conservare una copia separata perché un'altra esecuzione può riscrivere `output.json`. |
 
-## Step 2
+## Input e output
 
-### Input
-Output file step 1, ad es. 
-```
-{ "<fileKey>": "<localFilePath>" }
-```
+Non confondere il report dei PDF locali, il report SafeStorage con le nuove chiavi e la mappa di ripristino del passo 4. I due report si chiamano entrambi `report.json` ma hanno forme e ruoli diversi. Non versionare allegati, report o dump con dati reali.
 
-### Esecuzione
-Esecuzione `2_safestorage_uploader`:
-`node index.js <inputFile>`
+## Effetti e limiti
 
-** Nota ** : per questo script è necessario avviare tunneling su ALB confinfo.
-
-## Step 3
-
-### Input
-Output step 0.
-
-### Esecuzione
-`node index.js --envName <env-name> --fileName <file-name>`
-
-## Step 4
-### Step preliminare
-Recuperare gli atti a partire dai requestId forniti mediante script "retrieve_attachments_from_requestid" il quale darà in output un file contenente gli attachments dei requestId "atti.json"
-
-### Input
-Gli input sono i seguenti:
-- <env-name> ambiente di esecuzione (ex: uat, prod)
-- <attachments-file> path del file ottenuto dallo step preliminare
-- <data-file> path del file ottenuto dallo step 2
-- <cache-file> [opzionale] da utilizzare nel caso in cui lo script si interrompe inavvertitamente usando l'output temporaneo
-- <dryrun> [opzionale] nel caso in cui non si voglia procedere in modalità dryrun
-
-### Esecuzione
-Esecuzione `4_updatePaperRequestDelivery`:
-`node index.js --envName <env-name> --attachmentsFile <attachments-file> --dataFile <data-file> [--cacheFile <cache-file> --dryrun]`
-
-### Output
-In output viene fornito un file contenete un JSON con tutti i file modificati nello stesso formato dello step 2
-
-## Step 5
-
-### Input
-Txt dove ogni riga è il requestId con il `PCRETRY_` che ci si aspetta.
-
-Si può usare l'input dello step 0 ed incrementare il PCRETRY_.
-
-
-### Esecuzione
-Esecuzione scirpt `redrive_paper_event`:
-
-```bash
-node redrive_paper_events_massive.js --awsCoreProfile <aws-profile-core> --awsConfinfoProfile <aws-profile-confinfo> --file <file-path>
-
-```
-Dove:
-- `<aws-profile-core>` è il profilo dell'account AWS core;
-- `<aws-profile-confinfo>` è il profilo dell'account AWS confinfo;
-- `<file-path>` è il path di un file csv con la lista dei requestId da processare (una sola colonna).
-
-
-## Step 6
-### Input
-Gli input sono i seguenti:
-- <env-name> ambiente di esecuzione (ex: uat, prod)
-- <attachments-file> path del file ottenuto dallo step preliminare
-- <data-file> path del file ottenuto dallo step 4
-### Esecuzione
-Esecuzione `4_updatePaperRequestDelivery`:
-`node index.js --envName <env-name> --attachmentsFile <attachments-file> --dataFile <data-file>`
-
+`--dryrun` al passo 4 evita l'aggiornamento della tabella, non le letture AWS né la scrittura locale. Il redrive è un'operazione distinta: il ripristino dei riferimenti non annulla un evento già ripubblicato.

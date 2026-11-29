@@ -1,50 +1,35 @@
-# Dump SQS messages
-
-Script di dump dei messaggi presenti in una coda SQS.
-
-## Tabella dei Contenuti
-
-- [Descrizione](#descrizione)
-- [Installazione](#installazione)
-- [Utilizzo](#utilizzo)
+# Esportare messaggi da SQS
 
 ## Descrizione
 
-Lo Script, dato in input una coda DLQ, effettua le seguenti operazioni:
-1) Recupero messaggi dalla DLQ.
-2) Scrive i messaggi all'interno di un file JSON
+`dump_sqs.js` legge messaggi da una coda SQS o DLQ e salva un array JSON. Senza `--remove` non invia richieste di cancellazione, ma la ricezione rende temporaneamente invisibili i messaggi ai consumer concorrenti.
 
 ## Installazione
 
-```bash
-npm install
-```
+Dalla cartella dello script eseguire `npm install`. Usare un profilo AWS autorizzato per la coda interessata e verificare account e regione prima dell'esecuzione.
 
 ## Utilizzo
-### Step preliminare
 
 ```bash
-aws sso login --profile sso_pn-confinfo-<env>
-aws sso login --profile sso_pn-core-<env>
+node dump_sqs.js --awsProfile <profilo> --queueName <coda> \
+  --region <regione> --visibilityTimeout 20 --limit 100
 ```
 
-### Esecuzione
-```bash
-node dump_sqs.js --awsProfile <aws-profile> [--region region] --queueName <queue-name> --visibilityTimeout <visibility-timeout> [--format <output-format> --limit <limit-value> --remove]
-```
-Dove:
-- `<aws-profile>` è il profilo dell'account AWS;
-- `<region>` region su cui exportare il DUMP sulla coda. Opzionale, di default è eu-south-1 (Milano);
-- `<queue-name>` è il nome della coda SQS;
-- `<visibility-timeout>` è il valore del visibilityTimeout nella receiveMessage verso SQS (default 20 secondi);
-- `<output-format>` è il formato della coda che può assumere i valori "raw" (default) o "ss" (per post-analisi SafeStorage).
-- `<limit-value>` è il limite massimo di messaggi che si vogliono estrarre dalla coda.
-- `--remove` indica se eliminare i messaggi dalla coda dopo averli estratti.
+| Opzione | Comportamento |
+| --- | --- |
+| `--awsProfile`, `--queueName` | Obbligatorie |
+| `--region` | Default `eu-south-1` |
+| `--visibilityTimeout` | Secondi di invisibilità per ricezione; default `20` |
+| `--format` | `raw` (default) conserva i messaggi; `ss` estrae i record evento S3 dal `Body` |
+| `--limit` | Soglia controllata dopo ogni batch e superabile; non è un tetto esatto |
+| `--remove` | Richiede la cancellazione dopo aver scritto il dump; disattivata per default |
 
-**Nota**:
-Un VisibilityTimeout di 60 secondi è sufficiente per scodare 1000 messaggi. E' importante impostare un valore sufficientemente alto come VisibilityTimeout affinché lo script termini la sua esecuzione prima della sua scadenza; in caso contrario si genererebbe un loop infinito.
-Se la coda è una fifo per poter eliminare gli eventi dalla DLQ è necessario indicare un visibility timeout elevato dato che possono essere eliminati solo se gli eventi si trovano nello stato in-flight
+## Input e output
 
-**Nota 2**:
-Se vuoi esportare il risultato degli eventi in JSON inline, esegui il seguente comando:
-`jq -c '.[]' dump_file.json > output.txt`
+Non richiede file di input. Scrive un array JSON in `result/dump_<coda>_<timestamp>.json`. Per convertirlo in JSON Lines: `jq -c '.[]' <file-dump>`.
+
+## Effetti e limiti
+
+**Non usare `--remove` per una semplice diagnosi.** Non combinarlo con `--format ss`: i record trasformati non conservano il `ReceiptHandle` richiesto per la cancellazione. Le richieste di cancellazione non vengono attese come gruppo; il dump non conferma che la coda sia stata svuotata. Alla scadenza del visibility timeout i messaggi non cancellati possono essere ricevuti di nuovo.
+
+Per un confronto, [dump_sqs_with_delete](../dump_sqs_with_delete/README.md) tenta la cancellazione durante l'estrazione, non alla fine.

@@ -1,46 +1,31 @@
-# Dump SQS messages with delete
-
-Script di dump dei messaggi presenti in una coda SQS. Il dump viene fatto in formato JSON inline.
-**Inoltre lo script, per ogni evento letto, lo cancella dalla coda**
-
-## Tabella dei Contenuti
-
-- [Descrizione](#descrizione)
-- [Installazione](#installazione)
-- [Utilizzo](#utilizzo)
+# Esportare e cancellare messaggi da SQS
 
 ## Descrizione
 
-Lo Script, dato in input una coda SQS, effettua le seguenti operazioni:
-1) Recupero in batch dei messaggi dalla coda SQS (batch di lunghezza 10).
-2) Per ogni batch di messaggi:
-   1) Scrive i messaggi all'interno di un file JSON inline
-   2) Elimina i 10 messaggi della coda, se non ci sono errori. Altrimenti lo script si ferma.
-
-**Nota**: l'ultima riga del dump è una riga vuota.
+> **Intervento distruttivo, senza dry-run.** Lo script tenta di cancellare i messaggi durante l'estrazione. Per acquisire un campione senza richiedere cancellazioni, usare [dump_sqs](../dump_sqs/README.md) senza `--remove`.
 
 ## Installazione
 
-```bash
-npm install
-```
+Dalla cartella dello script eseguire `npm install`. Servono permessi di ricezione e cancellazione sulla coda scelta.
 
 ## Utilizzo
-### Step preliminare
+
+Solo dopo aver verificato ambiente, profilo, regione e coda:
 
 ```bash
-aws sso login --profile <aws-profile>
+node dump_sqs_with_delete.js --awsProfile <profilo> --queueName <coda> \
+  --region <regione> --visibilityTimeout 60 --limit <soglia> --deleteMode batch
 ```
 
-### Esecuzione
-```bash
-node dump_sqs_with_delete.js --awsProfile <aws-profile> [--region region] --queueName <queue-name> [--visibilityTimeout <visibility-timeout>] [--limit <limit-value>] [--deleteMode <delete-mode>]
-```
-Dove:
-- `<aws-profile>` è il profilo dell'account AWS;
-- `<region>` region su cui exportare il DUMP sulla coda. Opzionale, di default è eu-south-1 (Milano);
-- `<queue-name>` è il nome della coda SQS;
-- `<visibility-timeout>` è il valore del visibilityTimeout nella receiveMessage verso SQS (default 60 secondi);
-- `<output-format>` è il formato della coda che può assumere i valori "raw" (default) o "ss" (per post-analisi SafeStorage).
-- `<limit-value>` è il limite massimo di messaggi che si vogliono estrarre dalla coda.
-- `<delete-mode>` può assumere i valori `batch` (default) o `single`.
+- `--awsProfile` e `--queueName` sono obbligatori; la regione di default è `eu-south-1`.
+- `--visibilityTimeout` è espresso in secondi, default `60`.
+- `--deleteMode` è `batch` per default. `single` usa la cancellazione singola solo per una ricezione con un solo messaggio; altrimenti usa comunque il batch.
+- `--limit` viene valutato dopo la cancellazione del batch e può essere superato. `--format` è accettato, ma non trasforma l'output.
+
+## Input e output
+
+Non richiede file di input. Accoda un oggetto messaggio per riga a `result/dump_<coda>_<timestamp>.txt` (JSON Lines).
+
+## Effetti e limiti
+
+La scrittura usa callback asincrone che il codice non attende prima di chiamare SQS. **Il file non è un backup garantito**: non usare questo comando se è indispensabile confermare la persistenza prima di ogni cancellazione. Controllare separatamente il dump, gli errori riportati e il risultato sulla coda; il numero stampato dallo script conta i messaggi ricevuti, non quelli effettivamente cancellati.
