@@ -1,0 +1,25 @@
+# Recupero PREPARE primi tentativi — PN-22580
+
+Lo script applica la correzione di `pn-PaperAddress` descritta nel [runbook](https://pagopa.atlassian.net/wiki/x/mAAm0). Non aggiorna CONFINFO o `pn-PaperRequestDelivery`, non cancella le righe di `pn-PaperRequestError` e non esegue il redrive.
+
+## Prerequisiti
+
+- Node.js 22 o successivo e dipendenze installate con `npm install` in questa directory.
+- Profili SSO già autenticati per l'ambiente scelto (`sso_pn-core-<env>` e `sso_pn-confinfo-<env>`), in `eu-south-1`. CORE richiede lettura di `pn-PaperRequestError` e `pn-PaperAddress`, aggiornamento di `pn-PaperAddress`, lettura dello stack `pn-paper-channel-storage-<env>` e cifratura KMS. CONFINFO richiede lettura di `pn-ConfidentialObjects`.
+- Tunnel locale verso Address Manager **dello stesso ambiente**, su `http://localhost:8887` per default. Per una porta diversa usare `--addressManagerUrl`.
+
+## Esecuzione manuale
+
+Il file UTF-8 contiene un requestId PREPARE con `.ATTEMPT_0` per riga, senza intestazione. Le righe vuote vengono ignorate. Il suffisso opzionale `.PCRETRY_<n>` viene rimosso per le chiavi Paper Channel e per l'elenco dei requestId aggiornati.
+
+```bash
+node index.js --envName <env> --fileName <file> > requestIds-aggiornati.txt
+```
+
+Il comando **scrive su DynamoDB**. Prima delle scritture verifica tutto il lotto, compresa la risposta della deduplica, la variazione del CAP, l'esistenza del `RECEIVER_ADDRESS` e la cifratura dei valori. Gli eventuali campi opzionali del mapping senza valore vengono rimossi; chiavi, nominativi e TTL restano invariati.
+
+Lo stdout contiene solo gli ID confermati; il riepilogo e gli errori sono inviati a stderr. Se una scrittura fallisce, le precedenti restano applicate e lo script termina con codice non zero. Verificare separatamente il record indicato come non confermato prima di riprovare o eseguire il redrive. Per il redrive manuale usare solo gli ID di cui è stato confermato l'aggiornamento. Conservare il file di output in una posizione ad accesso limitato.
+
+## Test offline
+
+`npm test` usa client AWS e chiamate HTTP simulati.
