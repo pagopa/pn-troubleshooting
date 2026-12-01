@@ -20,6 +20,16 @@ Il comando **scrive su DynamoDB**. Prima delle scritture verifica tutto il lotto
 
 Lo stdout contiene solo gli ID confermati; il riepilogo e gli errori sono inviati a stderr. Se una scrittura fallisce, le precedenti restano applicate e lo script termina con codice non zero. Verificare separatamente il record indicato come non confermato prima di riprovare o eseguire il redrive. Per il redrive manuale usare solo gli ID di cui è stato confermato l'aggiornamento. Conservare il file di output in una posizione ad accesso limitato.
 
+## Anteprima (`--dryrun`)
+
+```bash
+node index.js --envName <env> --fileName <file> --dryrun
+```
+
+Esegue i controlli del runbook e la deduplica, poi confronta i campi proposti con quelli già salvati in `RECEIVER_ADDRESS`. Riporta su stderr per ogni ID se sono previste modifiche, i nomi dei campi diversi (incluse le rimozioni) e il totale dei record che cambierebbero. Non mostra i valori degli indirizzi e lascia stdout vuoto: il report non va usato come input per il redrive.
+
+Non esegue scritture DynamoDB né cifratura KMS. Usa comunque i servizi live e richiede `kms:Decrypt` sulla chiave di Paper Channel al posto di `kms:Encrypt`; non servono permessi di aggiornamento DynamoDB.
+
 ## Test offline
 
 `npm test` usa client AWS e chiamate HTTP simulati.

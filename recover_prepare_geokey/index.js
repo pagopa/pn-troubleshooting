@@ -74,17 +74,44 @@ function makeDeduplicator(baseUrl, fetchImpl = fetch) {
   };
 }
 
-async function createUpdate(core, keyArn, normalized) {
+function mapAddress(normalized) {
+  return Object.entries(fields).map(([attribute, source]) => {
+    const value = normalized[source];
+    if (value == null || value === '') return [attribute, null];
+    if (typeof value !== 'string') throw new RecoveryError('Indirizzo normalizzato non valido');
+    return [attribute, value];
+  });
+}
+
+async function findChangedFields(core, keyArn, current, address) {
+  const changedFields = [];
+  for (const [attribute, proposed] of address) {
+    if (proposed === null) {
+      if (Object.hasOwn(current, attribute)) changedFields.push(attribute);
+      continue;
+    }
+    const stored = current[attribute];
+    if (stored == null || stored === '') {
+      changedFields.push(attribute);
+      continue;
+    }
+    if (typeof stored !== 'string') throw new RecoveryError('Campo salvato non valido');
+    const { Plaintext } = await core._getDecryptedValue(stored, keyArn);
+    if (!Plaintext) throw new RecoveryError('KMS non ha restituito il valore decifrato');
+    if (Buffer.from(Plaintext).toString('utf8') !== proposed) changedFields.push(attribute);
+  }
+  return changedFields;
+}
+
+async function createUpdate(core, keyArn, address) {
   const values = { requestId: { codeAttr: '#id' } };
   const remove = [];
-  for (const [attribute, source] of Object.entries(fields)) {
-    const value = normalized[source];
+  for (const [attribute, value] of address) {
     values[attribute] = { codeAttr: `#${attribute}` };
-    if (value == null || value === '') {
+    if (value === null) {
       remove.push(attribute);
       continue;
     }
-    if (typeof value !== 'string') throw new RecoveryError('Indirizzo normalizzato non valido');
     const { CiphertextBlob } = await core._getEncryptedValue(value, keyArn);
     if (!CiphertextBlob?.length) throw new RecoveryError('KMS non ha restituito il valore cifrato');
     values[attribute].codeValue = `:${attribute}`;
@@ -93,8 +120,9 @@ async function createUpdate(core, keyArn, normalized) {
   return { values, remove };
 }
 
-async function recover(requests, { core, confinfo, keyArn, deduplicate, onUpdated }) {
+async function recover(requests, { core, confinfo, keyArn, deduplicate, onUpdated, dryrun = false }) {
   const updates = [];
+  const previews = [];
   for (const { requestId, iun, sortKey } of requests) {
     let stage = 'controllo pn-PaperRequestError';
     try {
@@ -119,16 +147,25 @@ async function recover(requests, { core, confinfo, keyArn, deduplicate, onUpdate
       }
       if (normalized.cap === previous.physicalAddress.cap) throw new RecoveryError('CAP invariato');
       stage = 'lettura RECEIVER_ADDRESS';
-      if (!await readItem(core, PAPER_ADDRESS, 'requestId', requestId, 'addressType', 'RECEIVER_ADDRESS')) {
+      const current = await readItem(core, PAPER_ADDRESS, 'requestId', requestId, 'addressType', 'RECEIVER_ADDRESS');
+      if (!current) {
         throw new RecoveryError('RECEIVER_ADDRESS non trovato');
       }
+      stage = 'mappatura indirizzo';
+      const address = mapAddress(normalized);
+      if (dryrun) {
+        stage = 'confronto con RECEIVER_ADDRESS';
+        previews.push({ requestId, changedFields: await findChangedFields(core, keyArn, current, address) });
+        continue;
+      }
       stage = 'cifratura';
-      updates.push([requestId, await createUpdate(core, keyArn, normalized)]);
+      updates.push([requestId, await createUpdate(core, keyArn, address)]);
     } catch (error) {
       const detail = error instanceof RecoveryError ? `: ${error.message}` : '';
       throw new RecoveryError(`${requestId}: controllo fallito (${stage})${detail}; nessuna scrittura eseguita`);
     }
   }
+  if (dryrun) return previews;
   for (const [requestId, { values, remove }] of updates) {
     try {
       await core._updateItem(PAPER_ADDRESS, { requestId, addressType: 'RECEIVER_ADDRESS' }, values, 'SET', 'attribute_exists(#id)', remove);
@@ -144,12 +181,13 @@ async function main() {
     options: {
       envName: { type: 'string', short: 'e' },
       fileName: { type: 'string', short: 'f' },
+      dryrun: { type: 'boolean', default: false },
       addressManagerUrl: { type: 'string', default: 'http://localhost:8887' }
     }
   });
-  const { envName, fileName, addressManagerUrl } = values;
+  const { envName, fileName, addressManagerUrl, dryrun } = values;
   if (!envName || !/^[a-z][a-z0-9-]*$/.test(envName) || !fileName) {
-    throw new RecoveryError('Uso: node index.js --envName <ambiente> --fileName <file> [--addressManagerUrl <url>]');
+    throw new RecoveryError('Uso: node index.js --envName <ambiente> --fileName <file> [--dryrun] [--addressManagerUrl <url>]');
   }
   let content;
   try {
@@ -168,15 +206,25 @@ async function main() {
   let updated = 0;
   try {
     const keyArn = await resolveKey(core, envName);
-    await recover(requests, {
-      core, confinfo, keyArn, deduplicate,
+    const previews = await recover(requests, {
+      core, confinfo, keyArn, deduplicate, dryrun,
       onUpdated: (requestId) => {
         updated++;
         console.log(requestId);
       }
     });
+    if (dryrun) {
+      let changed = 0;
+      for (const { requestId, changedFields } of previews) {
+        if (changedFields.length) changed++;
+        const status = changedFields.length ? `modifiche previste (${changedFields.join(', ')})` : 'nessuna modifica';
+        console.error(`[dryrun] ${requestId}: ${status}`);
+      }
+      console.error(`[dryrun] ${changed}/${requests.length} record con modifiche previste`);
+    }
   } finally {
-    console.error(`Scritture confermate: ${updated}/${requests.length}`);
+    if (dryrun) console.error('[dryrun] Nessuna scrittura eseguita');
+    else console.error(`Scritture confermate: ${updated}/${requests.length}`);
   }
 }
 

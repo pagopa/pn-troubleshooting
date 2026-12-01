@@ -9,7 +9,7 @@ const id = (index) => `PREPARE_ANALOG_DOMICILE.IUN_${iun}.RECINDEX_${index}.ATTE
 const original = { address: 'Via esempio 10', addressDetails: 'Scala 1', cap: '80123', municipality: 'Napoli', province: 'NA' };
 const normalized = { addressRow: 'VIA ESEMPIO 10', cap: '80124', city: 'NAPOLI', pr: 'NA', city2: null, nameRow2: 'Non usare' };
 
-function fixture({ deduplicate, failWrite, failEncrypt, missingReceiver, missingError } = {}) {
+function fixture({ deduplicate, failWrite, failEncrypt, failDecrypt, missingReceiver, missingError, receiver = () => ({}) } = {}) {
   const reads = [];
   const queries = [];
   const confidential = [];
@@ -30,7 +30,8 @@ function fixture({ deduplicate, failWrite, failEncrypt, missingReceiver, missing
           }
           if (!input.UpdateExpression) {
             reads.push(input);
-            return missingReceiver ? {} : { Items: [marshall({ addressType: 'RECEIVER_ADDRESS' })] };
+            const requestId = input.ExpressionAttributeValues[':k'].S;
+            return missingReceiver ? {} : { Items: [marshall({ addressType: 'RECEIVER_ADDRESS', ...receiver(requestId) })] };
           }
           writes.push(input);
           if (failWrite === input.Key.requestId.S) throw new Error('dettagli da non pubblicare');
@@ -38,6 +39,10 @@ function fixture({ deduplicate, failWrite, failEncrypt, missingReceiver, missing
         } },
         _kmsClient: { async send({ input }) {
           assert.equal(input.KeyId, 'test-key');
+          if (input.CiphertextBlob) {
+            if (failDecrypt) throw new Error('dettagli da non pubblicare');
+            return { Plaintext: Buffer.from(input.CiphertextBlob) };
+          }
           encrypted.push(input.Plaintext.toString('utf8'));
           if (failEncrypt) throw new Error('dettagli da non pubblicare');
           return { CiphertextBlob: Buffer.from(`encrypted:${input.Plaintext}`) };
@@ -147,4 +152,30 @@ test('un errore di scrittura interrompe il lotto e riporta solo gli ID confermat
   await assert.rejects(recover(parseRequestIds(`${id(0)}\n${id(1)}\n${id(2)}`), f.services), /scrittura non confermata/);
   assert.deepEqual(f.writes.map(({ Key }) => Key.requestId.S), [id(0), id(1)]);
   assert.deepEqual(f.updated, [id(0)]);
+});
+
+test('dry run distingue valori identici, variazioni e rimozioni senza scrivere né cifrare', async () => {
+  const stored = (value) => Buffer.from(value).toString('base64');
+  const f = fixture({ receiver: (requestId) => ({
+    address: stored(normalized.addressRow),
+    cap: stored(requestId === id(0) ? '80123' : normalized.cap),
+    city: stored(normalized.city),
+    pr: stored(normalized.pr),
+    fullName: stored('Non confrontare'),
+    ...(requestId === id(0) ? { addressRow2: stored('Scala 1') } : {})
+  }) });
+  const previews = await recover(parseRequestIds(`${id(0)}\n${id(1)}`), { ...f.services, dryrun: true });
+  assert.deepEqual(previews, [
+    { requestId: id(0), changedFields: ['addressRow2', 'cap'] },
+    { requestId: id(1), changedFields: [] }
+  ]);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.encrypted, []);
+  assert.deepEqual(f.updated, []);
+});
+
+test('dry run segnala un errore se il confronto non può decifrare il campo salvato', async () => {
+  const f = fixture({ receiver: () => ({ cap: Buffer.from('80123').toString('base64') }), failDecrypt: true });
+  await assert.rejects(recover(parseRequestIds(id(0)), { ...f.services, dryrun: true }), /\(confronto con RECEIVER_ADDRESS\); nessuna scrittura/);
+  assert.deepEqual(f.writes, []);
 });
