@@ -83,24 +83,25 @@ function mapAddress(normalized) {
   });
 }
 
-async function findChangedFields(core, keyArn, current, address) {
-  const changedFields = [];
+async function previewAddressChanges(core, keyArn, current, address) {
+  const prima = {};
+  const dopo = {};
   for (const [attribute, proposed] of address) {
-    if (proposed === null) {
-      if (Object.hasOwn(current, attribute)) changedFields.push(attribute);
-      continue;
+    const present = Object.hasOwn(current, attribute);
+    if (!present && proposed === null) continue;
+
+    let previous = current[attribute];
+    if (previous != null && previous !== '') {
+      if (typeof previous !== 'string') throw new RecoveryError('Campo salvato non valido');
+      const { Plaintext } = await core._getDecryptedValue(previous, keyArn);
+      if (!Plaintext) throw new RecoveryError('KMS non ha restituito il valore decifrato');
+      previous = Buffer.from(Plaintext).toString('utf8');
     }
-    const stored = current[attribute];
-    if (stored == null || stored === '') {
-      changedFields.push(attribute);
-      continue;
-    }
-    if (typeof stored !== 'string') throw new RecoveryError('Campo salvato non valido');
-    const { Plaintext } = await core._getDecryptedValue(stored, keyArn);
-    if (!Plaintext) throw new RecoveryError('KMS non ha restituito il valore decifrato');
-    if (Buffer.from(Plaintext).toString('utf8') !== proposed) changedFields.push(attribute);
+    if (proposed !== null && previous === proposed) continue;
+    if (present) prima[attribute] = previous;
+    if (proposed !== null) dopo[attribute] = proposed;
   }
-  return changedFields;
+  return { prima, dopo };
 }
 
 async function createUpdate(core, keyArn, address) {
@@ -155,7 +156,7 @@ async function recover(requests, { core, confinfo, keyArn, deduplicate, onUpdate
       const address = mapAddress(normalized);
       if (dryrun) {
         stage = 'confronto con RECEIVER_ADDRESS';
-        previews.push({ requestId, changedFields: await findChangedFields(core, keyArn, current, address) });
+        previews.push({ requestId, ...await previewAddressChanges(core, keyArn, current, address) });
         continue;
       }
       stage = 'cifratura';
@@ -215,10 +216,13 @@ async function main() {
     });
     if (dryrun) {
       let changed = 0;
-      for (const { requestId, changedFields } of previews) {
-        if (changedFields.length) changed++;
-        const status = changedFields.length ? `modifiche previste (${changedFields.join(', ')})` : 'nessuna modifica';
-        console.error(`[dryrun] ${requestId}: ${status}`);
+      for (const { requestId, prima, dopo } of previews) {
+        if (Object.keys(prima).length || Object.keys(dopo).length) {
+          changed++;
+          console.error(`[dryrun] ${requestId}: modifiche previste ${JSON.stringify({ prima, dopo })}`);
+        } else {
+          console.error(`[dryrun] ${requestId}: nessuna modifica`);
+        }
       }
       console.error(`[dryrun] ${changed}/${requests.length} record con modifiche previste`);
     }

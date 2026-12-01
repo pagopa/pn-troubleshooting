@@ -154,20 +154,19 @@ test('un errore di scrittura interrompe il lotto e riporta solo gli ID confermat
   assert.deepEqual(f.updated, [id(0)]);
 });
 
-test('dry run distingue valori identici, variazioni e rimozioni senza scrivere né cifrare', async () => {
+test('dry run mostra prima e dopo per variazioni, aggiunte e rimozioni senza scrivere né cifrare', async () => {
   const stored = (value) => Buffer.from(value).toString('base64');
   const f = fixture({ receiver: (requestId) => ({
     address: stored(normalized.addressRow),
     cap: stored(requestId === id(0) ? '80123' : normalized.cap),
-    city: stored(normalized.city),
     pr: stored(normalized.pr),
     fullName: stored('Non confrontare'),
-    ...(requestId === id(0) ? { addressRow2: stored('Scala 1') } : {})
+    ...(requestId === id(0) ? { addressRow2: stored('Scala 1'), city2: null } : { city: stored(normalized.city) })
   }) });
   const previews = await recover(parseRequestIds(`${id(0)}\n${id(1)}`), { ...f.services, dryrun: true });
   assert.deepEqual(previews, [
-    { requestId: id(0), changedFields: ['addressRow2', 'cap'] },
-    { requestId: id(1), changedFields: [] }
+    { requestId: id(0), prima: { addressRow2: 'Scala 1', cap: '80123', city2: null }, dopo: { cap: '80124', city: 'NAPOLI' } },
+    { requestId: id(1), prima: {}, dopo: {} }
   ]);
   assert.deepEqual(f.writes, []);
   assert.deepEqual(f.encrypted, []);

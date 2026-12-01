@@ -26,7 +26,9 @@ Lo stdout contiene solo gli ID confermati; il riepilogo e gli errori sono inviat
 node index.js --envName <env> --fileName <file> --dryrun
 ```
 
-Esegue i controlli del runbook e la deduplica, poi confronta i campi proposti con quelli già salvati in `RECEIVER_ADDRESS`. Riporta su stderr per ogni ID se sono previste modifiche, i nomi dei campi diversi (incluse le rimozioni) e il totale dei record che cambierebbero. Non mostra i valori degli indirizzi e lascia stdout vuoto: il report non va usato come input per il redrive.
+Esegue i controlli del runbook e la deduplica, poi confronta i campi proposti con quelli già salvati in `RECEIVER_ADDRESS`. Riporta su stderr, per ogni ID, i valori `prima` e `dopo` dei soli campi che cambierebbero e un totale a fine esecuzione. Un campo presente solo in `prima` verrebbe rimosso; uno presente solo in `dopo` verrebbe aggiunto.
+
+Il report contiene indirizzi in chiaro: non condividerlo e non acquisire stderr in log condivisi. Stdout resta vuoto; il report non va usato come input per il redrive.
 
 Non esegue scritture DynamoDB né cifratura KMS. Usa comunque i servizi live e richiede `kms:Decrypt` sulla chiave di Paper Channel al posto di `kms:Encrypt`; non servono permessi di aggiornamento DynamoDB.
 
