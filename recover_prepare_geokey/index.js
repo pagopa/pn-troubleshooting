@@ -3,7 +3,6 @@ const { parseArgs } = require('node:util');
 const { AwsClientsWrapper } = require('pn-common');
 const { unmarshall } = require('@aws-sdk/util-dynamodb');
 
-const EXPECTED_ERROR = 'class it.pagopa.pn.paperchannel.exception.PnGenericException -> Non è stato trovata nessuna Geokey per la gara attiva';
 const PAPER_ADDRESS = 'pn-PaperAddress';
 const CONFIDENTIAL_OBJECTS = 'pn-ConfidentialObjects';
 const REQUEST_ID = /^((PREPARE_[A-Z_]+)\.IUN_([A-Z]{4}-[A-Z]{4}-[A-Z]{4}-\d{6}-[A-Z]-\d+)\.RECINDEX_(0|[1-9]\d*)(\.ATTEMPT_0)?)(?:\.PCRETRY_\d+)?$/;
@@ -29,17 +28,6 @@ function parseRequestIds(content) {
   }
   if (!requests.size) throw new RecoveryError('Il file non contiene requestId');
   return [...requests.values()];
-}
-
-async function hasExpectedError(core, requestId) {
-  let page;
-  do {
-    page = await core._queryRequest('pn-PaperRequestError', 'requestId', requestId, undefined, undefined, {
-      consistentRead: true, exclusiveStartKey: page?.LastEvaluatedKey
-    });
-    if (page.Items?.some(item => item.error?.S === EXPECTED_ERROR)) return true;
-  } while (page.LastEvaluatedKey && Object.keys(page.LastEvaluatedKey).length);
-  return false;
 }
 
 async function readItem(client, table, key, keyValue, sortKey, sortValue) {
@@ -127,10 +115,8 @@ async function recover(requests, { core, confinfo, keyArn, deduplicate, onUpdate
   const updates = [];
   const previews = [];
   for (const { requestId, iun, sortKey } of requests) {
-    let stage = 'controllo pn-PaperRequestError';
+    let stage = 'lettura indirizzi CONFINFO';
     try {
-      if (!await hasExpectedError(core, requestId)) throw new RecoveryError('errore Geokey atteso non trovato');
-      stage = 'lettura indirizzi CONFINFO';
       const original = await readItem(confinfo, CONFIDENTIAL_OBJECTS, 'hashKey', `NOTIFY#${iun}`, 'sortKey', sortKey);
       const previous = await readItem(confinfo, CONFIDENTIAL_OBJECTS, 'hashKey', `NORMALIZED_NOTIFY#${iun}`, 'sortKey', sortKey);
       if (typeof original?.physicalAddress?.address !== 'string' || !original.physicalAddress.address.trim() ||

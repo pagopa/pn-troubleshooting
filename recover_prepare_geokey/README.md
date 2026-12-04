@@ -1,11 +1,11 @@
 # Recupero PREPARE primi tentativi — PN-22580
 
-Lo script applica la correzione di `pn-PaperAddress` descritta nel [runbook](https://pagopa.atlassian.net/wiki/x/mAAm0). Non aggiorna CONFINFO o `pn-PaperRequestDelivery`, non cancella le righe di `pn-PaperRequestError` e non esegue il redrive.
+Lo script applica la correzione di `pn-PaperAddress` descritta nel [runbook](https://pagopa.atlassian.net/wiki/x/mAAm0). Usa il file come lista dei requestId da trattare e non consulta `pn-PaperRequestError`: chi esegue lo script deve selezionare solo gli ID da correggere. Non aggiorna CONFINFO o `pn-PaperRequestDelivery` e non esegue il redrive.
 
 ## Prerequisiti
 
 - Node.js 22 o successivo e dipendenze installate con `npm install` in questa directory.
-- Profili SSO già autenticati per l'ambiente scelto (`sso_pn-core-<env>` e `sso_pn-confinfo-<env>`), in `eu-south-1`. CORE richiede lettura di `pn-PaperRequestError` e `pn-PaperAddress`, aggiornamento di `pn-PaperAddress`, lettura dello stack `pn-paper-channel-storage-<env>` e cifratura KMS. CONFINFO richiede lettura di `pn-ConfidentialObjects`.
+- Profili SSO già autenticati per l'ambiente scelto (`sso_pn-core-<env>` e `sso_pn-confinfo-<env>`), in `eu-south-1`. CORE richiede lettura e aggiornamento di `pn-PaperAddress`, lettura dello stack `pn-paper-channel-storage-<env>` e cifratura KMS. CONFINFO richiede lettura di `pn-ConfidentialObjects`.
 - Tunnel locale verso Address Manager **dello stesso ambiente**, su `http://localhost:8887` per default. Per una porta diversa usare `--addressManagerUrl`.
 
 ## Esecuzione manuale
@@ -26,7 +26,7 @@ Lo stdout contiene solo gli ID confermati; il riepilogo e gli errori sono inviat
 node index.js --envName <env> --fileName <file> --dryrun
 ```
 
-Esegue i controlli del runbook e la deduplica, poi confronta i campi proposti con quelli già salvati in `RECEIVER_ADDRESS`. Riporta su stderr, per ogni ID, i valori `prima` e `dopo` dei soli campi che cambierebbero e un totale a fine esecuzione. Un campo presente solo in `prima` verrebbe rimosso; uno presente solo in `dopo` verrebbe aggiunto.
+Esegue la deduplica e verifica che il CAP sia cambiato, poi confronta i campi proposti con quelli già salvati in `RECEIVER_ADDRESS`. Riporta su stderr, per ogni ID, i valori `prima` e `dopo` dei soli campi che cambierebbero e un totale a fine esecuzione. Un campo presente solo in `prima` verrebbe rimosso; uno presente solo in `dopo` verrebbe aggiunto.
 
 Il report contiene indirizzi in chiaro: non condividerlo e non acquisire stderr in log condivisi. Stdout resta vuoto; il report non va usato come input per il redrive.
 

@@ -9,25 +9,18 @@ const id = (index) => `PREPARE_ANALOG_DOMICILE.IUN_${iun}.RECINDEX_${index}.ATTE
 const original = { address: 'Via esempio 10', addressDetails: 'Scala 1', cap: '80123', municipality: 'Napoli', province: 'NA' };
 const normalized = { addressRow: 'VIA ESEMPIO 10', cap: '80124', city: 'NAPOLI', pr: 'NA', city2: null, nameRow2: 'Non usare' };
 
-function fixture({ deduplicate, failWrite, failEncrypt, failDecrypt, missingReceiver, missingError, receiver = () => ({}) } = {}) {
+function fixture({ deduplicate, failWrite, failEncrypt, failDecrypt, missingReceiver, receiver = () => ({}) } = {}) {
   const reads = [];
-  const queries = [];
   const confidential = [];
   const writes = [];
   const encrypted = [];
   const updated = [];
   return {
-    reads, queries, confidential, writes, encrypted, updated,
+    reads, confidential, writes, encrypted, updated,
     services: {
       core: Object.assign(new AwsClientsWrapper('core', 'test', { checkSso: false, quiet: true }), {
         _dynamoClient: { async send({ input }) {
-          if (input.TableName === 'pn-PaperRequestError') {
-            queries.push(input);
-            if (!input.ExclusiveStartKey) return { Items: [], LastEvaluatedKey: { requestId: input.ExpressionAttributeValues[':k'] } };
-            const error = missingError ? 'altro errore' :
-              'class it.pagopa.pn.paperchannel.exception.PnGenericException -> Non è stato trovata nessuna Geokey per la gara attiva';
-            return { Items: [marshall({ error })] };
-          }
+          assert.equal(input.TableName, 'pn-PaperAddress');
           if (!input.UpdateExpression) {
             reads.push(input);
             const requestId = input.ExpressionAttributeValues[':k'].S;
@@ -77,7 +70,7 @@ test('aggiorna la raccomandata semplice usando la chiave senza ATTEMPT', async (
   assert.deepEqual(requests, [{ requestId, iun, sortKey: '000' }]);
   const f = fixture();
   await recover(requests, f.services);
-  assert.equal(f.queries[0].ExpressionAttributeValues[':k'].S, requestId);
+  assert.equal(f.reads[0].ExpressionAttributeValues[':k'].S, requestId);
   assert.deepEqual(f.writes.map(({ Key }) => Key), [
     { requestId: { S: requestId }, addressType: { S: 'RECEIVER_ADDRESS' } }
   ]);
@@ -104,9 +97,6 @@ test('deduplica invia lo stesso indirizzo mappato nei due campi e non segue redi
 test('seleziona il destinatario esatto e aggiorna in un colpo solo i campi cifrati', async () => {
   const f = fixture();
   await recover(parseRequestIds(`${id(2)}.PCRETRY_3`), f.services);
-  assert.equal(f.queries.length, 2);
-  assert.equal(f.queries[0].ExpressionAttributeValues[':k'].S, id(2));
-  assert.deepEqual(f.queries[1].ExclusiveStartKey, { requestId: { S: id(2) } });
   assert.deepEqual(f.confidential.map(({ ExpressionAttributeValues }) => ExpressionAttributeValues), [
     { ':k': { S: `NOTIFY#${iun}` }, ':sk': { S: '002' } },
     { ':k': { S: `NORMALIZED_NOTIFY#${iun}` }, ':sk': { S: '002' } }
@@ -137,9 +127,8 @@ test('errore o CAP invariato sul secondo ID bloccano anche la prima scrittura', 
   }
 });
 
-test('se manca l’errore atteso o il record, o se la cifratura fallisce, non scrive', async () => {
+test('se manca il record o la cifratura fallisce, non scrive', async () => {
   for (const [options, reason] of [
-    [{ missingError: true }, /errore Geokey atteso non trovato/],
     [{ missingReceiver: true }, /RECEIVER_ADDRESS non trovato/],
     [{ failEncrypt: true }, /\(cifratura\); nessuna scrittura/]
   ]) {
