@@ -10,7 +10,7 @@ Lo script applica la correzione di `pn-PaperAddress` descritta nel [runbook](htt
 
 ## Esecuzione manuale
 
-Il file UTF-8 contiene un requestId PREPARE con `.ATTEMPT_0` per riga, senza intestazione. Le righe vuote vengono ignorate. Il suffisso opzionale `.PCRETRY_<n>` viene rimosso per le chiavi Paper Channel e per l'elenco dei requestId aggiornati.
+Il file UTF-8 contiene un requestId PREPARE per riga, senza intestazione. È richiesto il suffisso `.ATTEMPT_0`, tranne per `PREPARE_SIMPLE_REGISTERED_LETTER`, che può terminare direttamente con `.RECINDEX_<n>`. Lo script non aggiunge `.ATTEMPT_0` a questi ID. Le righe vuote vengono ignorate. Il suffisso opzionale `.PCRETRY_<n>` viene rimosso per le chiavi Paper Channel e per l'elenco dei requestId aggiornati.
 
 ```bash
 node index.js --envName <env> --fileName <file> > requestIds-aggiornati.txt

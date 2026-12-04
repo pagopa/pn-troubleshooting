@@ -71,6 +71,21 @@ test('accetta CRLF e deduplica anche gli ID con PCRETRY; rifiuta input non valid
   assert.throws(() => parseRequestIds(' \r\n '), /non contiene/);
 });
 
+test('aggiorna la raccomandata semplice usando la chiave senza ATTEMPT', async () => {
+  const requestId = `PREPARE_SIMPLE_REGISTERED_LETTER.IUN_${iun}.RECINDEX_0`;
+  const requests = parseRequestIds(`${requestId}\n${requestId}.PCRETRY_3`);
+  assert.deepEqual(requests, [{ requestId, iun, sortKey: '000' }]);
+  const f = fixture();
+  await recover(requests, f.services);
+  assert.equal(f.queries[0].ExpressionAttributeValues[':k'].S, requestId);
+  assert.deepEqual(f.writes.map(({ Key }) => Key), [
+    { requestId: { S: requestId }, addressType: { S: 'RECEIVER_ADDRESS' } }
+  ]);
+  assert.deepEqual(f.updated, [requestId]);
+  assert.throws(() => parseRequestIds(`${requestId}.ATTEMPT_1`), /Riga 1/);
+  assert.throws(() => parseRequestIds(id(0).replace('.ATTEMPT_0', '')), /Riga 1/);
+});
+
 test('deduplica invia lo stesso indirizzo mappato nei due campi e non segue redirect', async () => {
   const result = await makeDeduplicator('http://127.0.0.1:8887', async (url, options) => {
     assert.equal(url.pathname, '/address-private/deduplicates');

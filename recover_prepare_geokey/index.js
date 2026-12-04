@@ -6,7 +6,7 @@ const { unmarshall } = require('@aws-sdk/util-dynamodb');
 const EXPECTED_ERROR = 'class it.pagopa.pn.paperchannel.exception.PnGenericException -> Non è stato trovata nessuna Geokey per la gara attiva';
 const PAPER_ADDRESS = 'pn-PaperAddress';
 const CONFIDENTIAL_OBJECTS = 'pn-ConfidentialObjects';
-const REQUEST_ID = /^(PREPARE_[A-Z_]+\.IUN_([A-Z]{4}-[A-Z]{4}-[A-Z]{4}-\d{6}-[A-Z]-\d+)\.RECINDEX_(0|[1-9]\d*)\.ATTEMPT_0)(?:\.PCRETRY_\d+)?$/;
+const REQUEST_ID = /^((PREPARE_[A-Z_]+)\.IUN_([A-Z]{4}-[A-Z]{4}-[A-Z]{4}-\d{6}-[A-Z]-\d+)\.RECINDEX_(0|[1-9]\d*)(\.ATTEMPT_0)?)(?:\.PCRETRY_\d+)?$/;
 const CAP = /^\d{5}$/;
 const fields = {
   address: 'addressRow', addressRow2: 'addressRow2', cap: 'cap',
@@ -21,8 +21,10 @@ function parseRequestIds(content) {
     const line = raw.trim();
     if (!line) continue;
     const match = REQUEST_ID.exec(line);
-    if (!match) throw new RecoveryError(`Riga ${index + 1}: requestId PREPARE di primo tentativo non valido`);
-    const [, requestId, iun, recipientIndex] = match;
+    const [, requestId, type, iun, recipientIndex, attempt] = match ?? [];
+    if (!match || (!attempt && type !== 'PREPARE_SIMPLE_REGISTERED_LETTER')) {
+      throw new RecoveryError(`Riga ${index + 1}: requestId PREPARE di primo tentativo non valido`);
+    }
     requests.set(requestId, { requestId, iun, sortKey: recipientIndex.padStart(3, '0') });
   }
   if (!requests.size) throw new RecoveryError('Il file non contiene requestId');
