@@ -31,7 +31,7 @@ function awsClientCfg(profile) {
 
 class AwsClientsWrapper {
 
-  constructor(profile, envName) {
+  constructor(profile, envName, { checkSso = true, quiet = false } = {}) {
     this.ssoProfile;
     if (profile) {
       if (profile == 'core') {
@@ -43,9 +43,11 @@ class AwsClientsWrapper {
       else if (profile == 'interop') {
         this.ssoProfile = `sso_interop-safe-storage-${envName}`
       }
-      this._checkAwsSsoLogin(this);
+      if (checkSso) this._checkAwsSsoLogin(this);
     }
-    this.ssoProfile ? console.log(`AWS Wrapper initialized with ${this.ssoProfile} profile`) : console.log("AWS Wrapper initialized with LOCAL profile")
+    if (!quiet) {
+      this.ssoProfile ? console.log(`AWS Wrapper initialized with ${this.ssoProfile} profile`) : console.log("AWS Wrapper initialized with LOCAL profile")
+    }
   }
 
   _initDynamoDB() {
@@ -218,7 +220,7 @@ class AwsClientsWrapper {
   };
 
   // DynamoDB
-  async _queryRequest(tableName, key, value, sKey = undefined, sValue = undefined) {
+  async _queryRequest(tableName, key, value, sKey = undefined, sValue = undefined, { consistentRead, exclusiveStartKey } = {}) {
     const input = { // QueryInput
       TableName: tableName, // required
       KeyConditionExpression: "#k = :k",
@@ -237,6 +239,8 @@ class AwsClientsWrapper {
       input.ExpressionAttributeValues[":sk"] = { "S": sValue }
     }
 
+    if (consistentRead !== undefined) input.ConsistentRead = consistentRead;
+    if (exclusiveStartKey) input.ExclusiveStartKey = exclusiveStartKey;
     const command = new QueryCommand(input);
     return await this._dynamoClient.send(command);
   }
@@ -296,7 +300,7 @@ class AwsClientsWrapper {
   }
   */
 
-  async _updateItem(tableName, keys, values, operator, expr) {
+  async _updateItem(tableName, keys, values, operator, expr, remove = []) {
     const input = {
       TableName: tableName,
       Key: prepareKeys(keys),
@@ -306,6 +310,7 @@ class AwsClientsWrapper {
       ReturnValues: 'ALL_NEW'
     };
     if (expr) input.ConditionExpression = expr;
+    if (remove.length) input.UpdateExpression += ` REMOVE ${remove.map(name => values[name].codeAttr).join(', ')}`;
     const command = new UpdateItemCommand(input)
     return await this._dynamoClient.send(command)
   }
