@@ -1,7 +1,8 @@
 # Access key IAM più vecchie di N giorni
 
-Elenca gli utenti IAM con almeno una access key più vecchia di N giorni
-(default 90), con stato, data di creazione, età e ultimo uso. Con `--apply`
+Elenca gli utenti IAM con almeno una access key `Active` più vecchia di N giorni
+(default 90), con stato, data di creazione, età e ultimo uso. Le chiavi `Inactive`
+sono sempre escluse. Con `--apply`
 disattiva (stato `Inactive`) le chiavi `Active` trovate, senza eliminarle: la
 chiave si può riattivare con `aws iam update-access-key --status Active`.
 
@@ -12,7 +13,7 @@ Permessi: `sts:GetCallerIdentity`, `iam:ListUsers`, `iam:ListAccessKeys`,
 ```shell
 # solo lettura: mostra cosa verrebbe disattivato
 python3 old_access_keys.py --profile <aws-profile> --analysis
-python3 old_access_keys.py --profile <aws-profile> --days 90 --only-active --analysis
+python3 old_access_keys.py --profile <aws-profile> --days 90 --analysis
 
 # disattiva le chiavi Active più vecchie di 90 giorni
 python3 old_access_keys.py --profile <aws-profile> --expected-account <account-id> --apply
@@ -22,7 +23,7 @@ Per non disattivare alcune chiavi:
 
 ```shell
 python3 old_access_keys.py --profile <aws-profile> --analysis \
-  --exclude-user andrea.falzone@hesplora.it \
+  --exclude-user $utente \
   --skip-used-within-days 30
 ```
 
