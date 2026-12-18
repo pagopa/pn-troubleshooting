@@ -35,7 +35,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--only-active",
         action="store_true",
-        help="Considera solo le access key con stato Active.",
+        help="Opzione mantenuta per compatibilità; le chiavi Inactive sono sempre escluse.",
     )
     parser.add_argument(
         "--exclude-user",
@@ -122,7 +122,7 @@ def main() -> int:
             name = user["UserName"]
             for key in iam.list_access_keys(UserName=name)["AccessKeyMetadata"]:
                 age = (now - key["CreateDate"]).days
-                if age <= args.days or (args.only_active and key["Status"] != "Active"):
+                if age <= args.days or key["Status"] != "Active":
                     continue
                 used = last_used(iam, key["AccessKeyId"])
                 rows.append(
@@ -153,7 +153,7 @@ def main() -> int:
         "account": account,
         "profile": args.profile,
         "older_than_days": args.days,
-        "only_active": args.only_active,
+        "only_active": True,
         "excluded_users": sorted(excluded),
         "skip_used_within_days": args.skip_used_within_days,
         "users_count": len({r["user"] for r in rows}),
