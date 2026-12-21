@@ -1,0 +1,11 @@
+{
+  "name": "recover_prepare_geokey",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "@aws-sdk/util-dynamodb": "^3.729.0",
+    "pn-common": "file:../pn-common"
+  }
+}

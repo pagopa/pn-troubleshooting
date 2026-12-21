@@ -123,6 +123,6 @@ automation_scripts/**/output
 automation_scripts/**/*.log
 automation_scripts/**/*.pid
 
-### Temporary CICD IAM user tagging ###
-/temporary_cicd_iam_user_tagging/output/
-!/temporary_cicd_iam_user_tagging/requirements.txt
+### Temporary CICD IAM user utility ###
+/temporary_cicd_iam_user-utility/**/output/
+/temporary_cicd_iam_user-utility/**/input/
