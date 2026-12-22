@@ -1,20 +1,20 @@
 const { AwsClientsWrapper } = require("pn-common");
-const { _getIunFromRequestId, _getAttemptFromRequestId, _parseCSV } = require("pn-common/libs/utils");
+const { _getIunFromRequestId, _getAttemptFromRequestId, _parseCSV, _getRecIndexFromRequestId } = require("pn-common/libs/utils");
 const { parseArgs } = require('util');
 const fs = require('fs');
 const { unmarshall } = require('@aws-sdk/util-dynamodb');
 
 const PRETRACKER_COLUMNS = [
-  ['tentativo_recapito_stato', 'tentativo_recapito_data'],
-  ['certificazione_recapito_stato', 'certificazione_recapito_data']
+  ['tentativo_recapito_stato_silver', 'tentativo_recapito_data_silver'],
+  ['certificazione_recapito_stato_silver', 'certificazione_recapito_data_silver']
 ];
 const PAPER_EVENTS_TABLE = 'pn-PaperEvents';
 const PAPER_META_TTL_SECONDS = 3650 * 24 * 60 * 60;
 
-function _hasSpecificAttemptAnalogFeedbackEvent(timelineEvents, attempt) {
+function _hasSpecificAttemptAnalogFeedbackEvent(timelineEvents, attempt, recindex) {
   let tmp = []
   timelineEvents.forEach(tlEvent => {
-    if(tlEvent.timelineElementId.S.startsWith("SEND_ANALOG_FEEDBACK") && tlEvent.timelineElementId.S.includes(`ATTEMPT_${attempt}`)) {
+    if(tlEvent.timelineElementId.S.startsWith("SEND_ANALOG_FEEDBACK") && tlEvent.timelineElementId.S.includes(`ATTEMPT_${attempt}`) && tlEvent.timelineElementId.S.includes(`RECINDEX_${recindex}`)) {
       tmp.push(unmarshall(tlEvent))
     }
   });
@@ -51,9 +51,9 @@ function _checkingParameters(args, values){
 
 async function _readRequests(fileName, statusCode, pretracker = false) {
   const content = fs.readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
-  const isCsv = /^"?requestid"?\s*;/i.test(content.trimStart());
+  const isCsv = /^"?requestid"?\s*,/i.test(content.trimStart());
   if (pretracker && !isCsv) {
-    throw new Error('--pretracker requires a semicolon-delimited CSV with pre-tracker columns');
+    throw new Error('--pretracker requires a comma-delimited CSV with pre-tracker columns');
   }
   let requests;
   if (isCsv) {
@@ -69,7 +69,7 @@ async function _readRequests(fileName, statusCode, pretracker = false) {
       }
       return headers;
     };
-    const rows = await _parseCSV(fileName, ';', {
+    const rows = await _parseCSV(fileName, ',', {
       bom: true,
       skip_empty_lines: true,
       columns: validateColumns
@@ -258,7 +258,8 @@ async function main() {
       const iun = _getIunFromRequestId(requestId);
       const attempt = _getAttemptFromRequestId(requestId)
       let timelineEvents = await awsCoreClient._queryRequest("pn-Timelines", "iun", iun)
-      if(!_hasSpecificAttemptAnalogFeedbackEvent(timelineEvents.Items, attempt)) {
+      const recindex = _getRecIndexFromRequestId(requestId)
+      if(!_hasSpecificAttemptAnalogFeedbackEvent(timelineEvents.Items, attempt, recindex)) {
         const metadati = (await awsConfinfoClient._queryRequest("pn-EcRichiesteMetadati", 'requestId', "pn-cons-000~" + requestId));
         const eventsList = pretracker && !metadati.Items?.[0]
           ? []

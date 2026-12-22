@@ -16,6 +16,13 @@ function _getAttemptFromRequestId(requestId) {
   return requestId.split("ATTEMPT_")[1][0];
 }
 
+function _getRecIndexFromRequestId(requestId) {
+  const regex = /(?<=RECINDEX_)\d+/g
+  const val = requestId.match(regex)[0];
+  return val;
+
+}
+
 function _parseCSV(fileName, delimiter) {
   return new Promise((resolve, reject) => {
     let results = [];
@@ -47,5 +54,6 @@ module.exports = {
   appendJsonToFile,
   _getIunFromRequestId,
   _getAttemptFromRequestId,
+  _getRecIndexFromRequestId,
   _parseCSV
 };
