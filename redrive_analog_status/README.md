@@ -28,7 +28,7 @@ aws sso login --profile sso_pn-core-<env>
 
 ### Esecuzione
 ```bash  
-node index.js --envName <envName> --fileName <fileName> --statusCode <statusCode> [--dryrun]
+node index.js --envName <envName> --fileName <fileName> [--statusCode <statusCode>] [--pretracker] [--dryrun]
 ```
 Dove:
 - `<envName>` è l'environment si intende eseguire la procedura;
@@ -61,6 +61,25 @@ validati prima delle chiamate AWS.
 Il confronto delle date considera equivalenti `17:00Z` e `17:00:00Z`.
 Le richieste senza eventi corrispondenti vengono registrate in `skipped.json`;
 quelle con feedback gia presente in `analogFeedback_.json`.
+
+### Modalita pre-tracker
+
+```bash
+node index.js --envName <envName> --fileName <file.csv> --pretracker --dryrun
+```
+
+Il CSV deve contenere anche `tentativo_recapito_stato`, `tentativo_recapito_data`,
+`certificazione_recapito_stato` e `certificazione_recapito_data`. Se anche una
+sola coppia stato/data non coincide con un evento in `pn-EcRichiesteMetadati`,
+la richiesta viene registrata in `skipped.json` senza scritture o reinvio.
+
+Prima di reinviare l'esito finale, lo script allinea le due righe di
+`pn-PaperEvents` (`pk = META##<requestId>`, `sk = META##<codiceStato>`):
+aggiorna solo `statusDateTime` se differisce, inserisce la riga se manca e
+lascia invariati gli eventi gia corretti. Se una scrittura fallisce, lo
+script interrompe l'esecuzione senza reinviare quella richiesta; una
+scrittura precedente riuscita non viene annullata. `--dryrun` mostra le
+azioni previste senza scrivere su DynamoDB o inviare messaggi SQS.
 
 ### Log
 
